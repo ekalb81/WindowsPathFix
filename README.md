@@ -11,7 +11,11 @@ A conservative Windows PowerShell tool for inspecting and repairing User and Mac
 - Creates a timestamped JSON backup before any write, verifies each persisted write, and automatically rolls back an earlier scope if a later write or verification fails.
 - Shows a complete change preview by default. Nothing is written until `-Apply` is supplied.
 
-The supported entry point is [`Windows-Path-Repair-Full.ps1`](Windows-Path-Repair-Full.ps1). `Windows-PATH-Repair.ps1` is a legacy script and is not part of the supported workflow.
+The supported entry point is [`Windows-Path-Repair-Full.ps1`](Windows-Path-Repair-Full.ps1). `Windows-PATH-Repair.ps1` is retained only as a safe compatibility wrapper for existing bookmarks; new usage should call the canonical script directly.
+
+## Project lineage
+
+This repository is a safety-focused fork of the original [clarboncy/WindowsPathFix](https://github.com/clarboncy/WindowsPathFix) project. The fork keeps the original tool's purpose while adding preview-first operation, bounded discovery, verified writes, rollback, recovery, and automated tests.
 
 ## Before you start
 
