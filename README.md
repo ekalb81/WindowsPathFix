@@ -1,83 +1,110 @@
-Could not find this anywhere online after goofing up my PATH variables so here is the fix for those of you with the issue :)
+# Windows PATH Repair Tool
 
-# Windows PATH Repair Tool (2025 Edition)
+A conservative Windows PowerShell tool for inspecting and repairing User and Machine `PATH` values. It is designed to make a reviewable, reversible change—not to guess at every directory on a computer that might contain a tool.
 
-A comprehensive repair tool for Windows PATH environment variables that automatically finds and fixes issues with your system and user PATH.
+## What it does
 
-## 🔍 Problem
+- Reads the current User and Machine `PATH` values separately.
+- Removes duplicate entries while preserving the first occurrence and its precedence.
+- Retains currently unreachable entries by default; remove them only with the explicit `-RemoveMissingEntries` option after reviewing the preview.
+- Adds required Windows directories and, only when requested, a small set of verified well-known tool directories.
+- Creates a timestamped JSON backup before any write, verifies each persisted write, and automatically rolls back an earlier scope if a later write or verification fails.
+- Shows a complete change preview by default. Nothing is written until `-Apply` is supplied.
 
-The Windows PATH environment variable is critical for accessing command-line tools and applications, but it often becomes cluttered, contains invalid entries, or is missing essential directories. This can lead to "command not found" errors and other frustrating issues that affect productivity.
+The supported entry point is [`Windows-Path-Repair-Full.ps1`](Windows-Path-Repair-Full.ps1). `Windows-PATH-Repair.ps1` is a legacy script and is not part of the supported workflow.
 
-## ✨ Solution
+## Before you start
 
-This PowerShell script automates the process of repairing and optimizing your Windows PATH variables by:
+- Close any command prompts that must use the repaired value, then open a new one after applying changes.
+- A Machine PATH change needs an elevated PowerShell session. A User-only preview does not.
+- Read the preview carefully. `PATH` order determines which executable Windows selects when more than one tool has the same name.
+- Do not use `-Apply` if the preview includes a change you do not want. Adjust the input or investigate it first.
 
-1. **Backing up** your current PATH settings before making any changes
-2. **Adding essential Windows system directories** that should always be in your PATH
-3. **Finding and including directories** for development tools installed on your system
-4. **Removing duplicates and invalid paths** that slow down command resolution
-5. **Properly setting both System and User PATH variables** to respect Windows best practices
+## Usage
 
-## 🚀 Features
+### 1. Preview the proposed changes (safe default)
 
-- **Comprehensive Directory Discovery**: Automatically finds common directories for programming languages, developer tools, and utilities
-- **Smart Path Detection**: Uses wildcard patterns to find directories across different versions of the same software
-- **Automatic Tool Detection**: Searches for 50+ common developer tools and adds their locations to your PATH
-- **Backup and Restore**: Creates timestamped backups of your PATH settings before making changes
-- **User/System Separation**: Properly organizes directories between User and System PATH variables
-
-## 🗂️ Supported Tools and Directories
-
-The tool automatically detects and adds directories for:
-
-- **Programming Languages**: Python, Node.js, Java (all JDK variants), .NET, Go, Ruby, PHP, Rust, Perl, Dart, etc.
-- **Developer Tools**: Git, Docker, Kubernetes, Terraform, VS Code, PowerShell, etc.
-- **Build Tools**: Maven, Gradle, npm, yarn, pip, etc.
-- **Database Tools**: PostgreSQL, MySQL, MongoDB, SQLite, Redis, etc.
-- **Virtualization**: VirtualBox, VMware, Vagrant, etc.
-- **And many more!**
-
-## 🔧 Usage
-
-### Option 1: Run with Administrator Privileges (Recommended)
-
-Double-click the `Run-PATH-Repair-Admin.bat` file to launch the script with administrator privileges (required to modify the System PATH).
-
-### Option 2: Run Manually from PowerShell
-
-1. Open a PowerShell prompt as Administrator
-2. Navigate to the script directory
-3. Run: `.\Windows-PATH-Repair.ps1`
-
-### Advanced Options
-
-The script supports several command-line parameters:
+From PowerShell in this folder:
 
 ```powershell
-.\Windows-PATH-Repair.ps1 [-Force] [-SkipBackup] [-SystemPathOnly] [-UserPathOnly] [-ShowFoundTools] [-Verbose] [-ThoroughSearch] [-IgnoreAccessErrors] [-MaxSearchDepth <depth>]
+.\Windows-Path-Repair-Full.ps1
 ```
 
-- `-Force`: Skip confirmation prompts
-- `-SkipBackup`: Don't create backup files
-- `-SystemPathOnly`: Only fix the System PATH (not User PATH)
-- `-UserPathOnly`: Only fix the User PATH (not System PATH)
-- `-ShowFoundTools`: Display a list of all development tools found
-- `-Verbose`: Show detailed information during execution
-- `-ThoroughSearch`: Perform a more thorough but slower search
-- `-IgnoreAccessErrors`: Ignore access denied errors during searches
-- `-MaxSearchDepth <depth>`: Maximum folder depth to search (default: 4)
+The script reports proposed removals and additions for the selected scopes. It does not alter either environment variable or create backup files in preview mode.
 
-## ⚠️ Important Notes
+`-DryRun` is the explicit form of the same safe preview mode:
 
-- The script must be run with Administrator privileges to update the System PATH
-- Always restart your terminal or command prompt after running the script to use the updated PATH
-- Backups are stored in `%USERPROFILE%\PathBackups`
+```powershell
+.\Windows-Path-Repair-Full.ps1 -DryRun
+```
 
-## 📋 Requirements
+### 2. Apply an approved preview
+
+For both scopes, open PowerShell **as Administrator** and run:
+
+```powershell
+.\Windows-Path-Repair-Full.ps1 -Apply
+```
+
+The script performs its elevation preflight before changing anything. It creates a backup before applying an approved update, verifies the persisted value after each write, and rolls back any earlier scope written by this run if a later write or verification fails.
+
+### 3. Target one scope when appropriate
+
+Use the scope options shown by the script help to avoid changing the other scope. For example, the supported User-only and Machine-only modes are:
+
+```powershell
+.\Windows-Path-Repair-Full.ps1 -UserPathOnly
+.\Windows-Path-Repair-Full.ps1 -SystemPathOnly
+```
+
+`-UserPathOnly` and `-SystemPathOnly` are mutually exclusive; do not supply them together. Omit both to preview or apply both scopes.
+
+Add `-Apply` only after reviewing that scope's preview:
+
+```powershell
+.\Windows-Path-Repair-Full.ps1 -UserPathOnly -Apply
+```
+
+### Optional cleanup and known-tool additions
+
+The safe default keeps entries that are currently unavailable, such as a disconnected network share. To explicitly remove those entries, preview with `-RemoveMissingEntries`, then repeat the exact command with `-Apply` only if the removals are correct.
+
+```powershell
+.\Windows-Path-Repair-Full.ps1 -UserPathOnly -RemoveMissingEntries
+```
+
+To consider the bounded list of verified tool directories (Git, Node.js, .NET, Chocolatey, npm, Scoop, and PowerShell), use `-AddKnownToolPaths`. This is opt-in and does not perform a recursive disk scan.
+
+The tool refuses to write an empty PATH unless `-AllowEmptyPath` is supplied. It also requires `-AllowLongPath` for a persistent PATH longer than 2,048 characters, and rejects values longer than 32,767 characters.
+
+Run the following to see the full, current parameter reference:
+
+```powershell
+Get-Help .\Windows-Path-Repair-Full.ps1 -Detailed
+```
+
+### Administrator launcher
+
+Double-click `Run-PATH-Repair-Admin.bat` to open an elevated PowerShell session with a **preview** of the canonical script. It does not apply changes automatically. Review the result, then rerun the command in that elevated window with `-Apply` if it is correct.
+
+## Backups and recovery
+
+Every apply operation creates a timestamped JSON backup under `%USERPROFILE%\PathBackups` before modifying `PATH`. Keep the backup until you have opened a new terminal and confirmed that your required commands resolve correctly. The backup contains the exact original User and Machine values, and the script automatically rolls back changes from the current run if a later write or read-back verification fails.
+
+To preview a backup restore, run:
+
+```powershell
+.\Windows-Path-Repair-Full.ps1 -RestoreBackup "$env:USERPROFILE\PathBackups\PATH-backup-YYYYMMDD-HHMMSS.json"
+```
+
+After reviewing the preview, add `-Apply`. Restoring Machine scope requires an elevated PowerShell session and creates a new pre-restore backup first.
+
+## Requirements
 
 - Windows 10 or Windows 11
 - PowerShell 5.1 or later
+- Administrator privileges only when applying a Machine PATH change
 
-## 📄 License
+## License
 
-This project is licensed under the MIT License - see the LICENSE file for details.
+This project is licensed under the MIT License. See [LICENSE](LICENSE).
