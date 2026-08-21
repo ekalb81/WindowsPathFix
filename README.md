@@ -91,6 +91,10 @@ Get-Help .\Windows-Path-Repair-Full.ps1 -Detailed
 
 Double-click `Run-PATH-Repair-Admin.bat` to open an elevated PowerShell session with a **preview** of the canonical script. It does not apply changes automatically. Review the result, then rerun the command in that elevated window with `-Apply` if it is correct.
 
+The batch file hands the script location to [`Start-PATH-Repair-Elevated.ps1`](Start-PATH-Repair-Elevated.ps1) as a bound `-ScriptPath` parameter, and that helper passes the path to the elevated process as a single argument instead of inserting it into PowerShell command text. This keeps the launcher working when the repository folder contains spaces, apostrophes, ampersands, parentheses, or non-ASCII characters, for example `C:\Qoder Test\O'Brien & 工具 (x64)`. Keep `Start-PATH-Repair-Elevated.ps1` in the same folder as the batch file.
+
+If the canonical script is missing or the elevated session cannot be started, such as when the UAC prompt is dismissed, the launcher reports the reason and exits with a non-zero exit code.
+
 ## Backups and recovery
 
 Every apply operation creates a timestamped JSON backup under `%USERPROFILE%\PathBackups` before modifying `PATH`. Keep the backup until you have opened a new terminal and confirmed that your required commands resolve correctly. The backup contains the exact original User and Machine values, and the script automatically rolls back changes from the current run if a later write or read-back verification fails.
