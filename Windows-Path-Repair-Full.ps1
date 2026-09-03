@@ -23,6 +23,8 @@ param(
     [switch]$AddKnownToolPaths,
     [switch]$ShowFoundTools,
     [string]$RestoreBackup,
+    [string]$AddDirectory,
+    [ValidateSet('User', 'System')][string]$PathScope,
     [switch]$NoExecute
 )
 
@@ -398,7 +400,94 @@ function Write-PathPlan {
     Write-Host "  Result entries: $($Plan.Entries.Count)" -ForegroundColor White
 }
 
+function New-PathAdditionPlan {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)][string]$Directory,
+        [Parameter(Mandatory = $true)][ValidateSet('User', 'System')][string]$Scope,
+        [AllowEmptyString()][string]$CurrentPath
+    )
+
+    if (-not (Test-Path -LiteralPath $Directory -PathType Container)) {
+        throw "Directory not found: $Directory"
+    }
+
+    $resolvedDirectory = (Resolve-Path -LiteralPath $Directory -ErrorAction Stop).Path.TrimEnd('\')
+    if ($resolvedDirectory -match '^[A-Za-z]:$') {
+        $resolvedDirectory += '\'
+    }
+
+    return [pscustomobject]@{
+        Scope = $Scope
+        Directory = $resolvedDirectory
+        CurrentEntries = @(Split-PathEntries -PathValue $CurrentPath)
+        Plan = Merge-PathEntries -CurrentEntries (Split-PathEntries -PathValue $CurrentPath) -ApprovedAdditions @($resolvedDirectory)
+    }
+}
+
+function Invoke-AddDirectoryToPath {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)][string]$Directory,
+        [Parameter(Mandatory = $true)][ValidateSet('User', 'System')][string]$Scope,
+        [switch]$Apply
+    )
+
+    $environmentScope = if ($Scope -eq 'System') { 'Machine' } else { 'User' }
+    if ($Apply -and $Scope -eq 'System' -and -not (Test-IsAdministrator)) {
+        $scriptPath = $MyInvocation.ScriptName
+        if ([string]::IsNullOrWhiteSpace($scriptPath)) {
+            $scriptPath = $PSCommandPath
+        }
+        $argumentList = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $scriptPath, '-AddDirectory', $Directory, '-PathScope', $Scope, '-Apply')
+        Start-Process -FilePath 'powershell.exe' -Verb RunAs -ArgumentList $argumentList | Out-Null
+        Write-Host 'Administrator approval requested for the System PATH update.' -ForegroundColor Cyan
+        return
+    }
+
+    $originalPath = [Environment]::GetEnvironmentVariable('Path', $environmentScope)
+    $addition = New-PathAdditionPlan -Directory $Directory -Scope $Scope -CurrentPath $originalPath
+    $newPath = $addition.Plan.Entries -join ';'
+    $change = Get-PathChange -CurrentEntries $addition.CurrentEntries -ProposedEntries $addition.Plan.Entries
+
+    Write-Host "`n$Scope PATH directory addition" -ForegroundColor Green
+    Write-Host "  Directory: $($addition.Directory)"
+    Write-Host "  Add: $($change.Added.Count)"
+    $change.Added | ForEach-Object { Write-Host "    + $_" -ForegroundColor Green }
+    if ($change.Added.Count -eq 0) {
+        Write-Host '  No change required; the directory is already present.' -ForegroundColor DarkYellow
+        return
+    }
+
+    if (-not $Apply) {
+        Write-Host "`nPreview only: no PATH value or backup file was changed. Re-run with -Apply to commit this addition." -ForegroundColor DarkYellow
+        return
+    }
+
+    Test-PathValueSafety -Scope $environmentScope -PathValue $newPath -AllowLong:$false
+    $machinePath = [Environment]::GetEnvironmentVariable('Path', 'Machine')
+    $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+    $backupPath = Save-PathBackup -MachinePath $machinePath -UserPath $userPath
+    Write-Host "Backup saved to: $backupPath" -ForegroundColor Cyan
+    Invoke-PathUpdate -UpdateMachine:($environmentScope -eq 'Machine') -UpdateUser:($environmentScope -eq 'User') `
+        -OriginalMachinePath $machinePath -OriginalUserPath $userPath `
+        -NewMachinePath $(if ($environmentScope -eq 'Machine') { $newPath } else { $machinePath }) `
+        -NewUserPath $(if ($environmentScope -eq 'User') { $newPath } else { $userPath })
+    Write-Host "`n$Scope PATH updated successfully. Open a new terminal to use the new value." -ForegroundColor Green
+}
+
 if ($NoExecute) {
+    return
+}
+
+if ($AddDirectory) {
+    if (-not $PathScope) {
+        throw '-PathScope User or -PathScope System is required with -AddDirectory.'
+    }
+    if ($RestoreBackup -or $SystemPathOnly -or $UserPathOnly -or $RemoveMissingEntries -or $AddKnownToolPaths) {
+        throw '-AddDirectory cannot be combined with repair, restore, or scope-selection switches.'
+    }
+    Invoke-AddDirectoryToPath -Directory $AddDirectory -Scope $PathScope -Apply:$Apply
     return
 }
 

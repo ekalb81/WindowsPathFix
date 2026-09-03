@@ -91,6 +91,22 @@ Get-Help .\Windows-Path-Repair-Full.ps1 -Detailed
 
 Double-click `Run-PATH-Repair-Admin.bat` to open an elevated PowerShell session with a **preview** of the canonical script. It does not apply changes automatically. Review the result, then rerun the command in that elevated window with `-Apply` if it is correct.
 
+### Explorer context menu
+
+Install two entries for the current Windows user (right-click a folder, or right-click inside a folder, then choose the desired scope):
+
+```powershell
+.\Install-PathContextMenu.ps1
+```
+
+The User PATH entry applies directly. The System PATH entry requests administrator approval through UAC. Both entries add only the selected existing directory, preserve the current PATH order, create a backup, verify the persisted value, and are idempotent. Remove them with:
+
+On Windows 11, classic PowerShell entries may be shown under **Show more options**.
+
+```powershell
+.\Install-PathContextMenu.ps1 -Uninstall
+```
+
 ## Backups and recovery
 
 Every apply operation creates a timestamped JSON backup under `%USERPROFILE%\PathBackups` before modifying `PATH`. Keep the backup until you have opened a new terminal and confirmed that your required commands resolve correctly. The backup contains the exact original User and Machine values, and the script automatically rolls back changes from the current run if a later write or read-back verification fails.

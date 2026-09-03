@@ -18,10 +18,31 @@ Describe 'Windows-Path-Repair-Full public helper API' {
         ($parameterNames -contains 'DryRun') | Should Be $true
         ($parameterNames -contains 'Force') | Should Be $false
         ($parameterNames -contains 'RestoreBackup') | Should Be $true
+        ($parameterNames -contains 'AddDirectory') | Should Be $true
+        ($parameterNames -contains 'PathScope') | Should Be $true
     }
 
     It 'runs a user-scope preview without Apply' {
         { & $scriptPath -UserPathOnly *> $null } | Should Not Throw
+    }
+}
+
+Describe 'context-menu directory addition' {
+    BeforeEach {
+        . $scriptPath -NoExecute
+    }
+
+    It 'adds an existing directory once and preserves an existing PATH' {
+        $directory = Join-Path $TestDrive 'ContextMenuDirectory'
+        New-Item -ItemType Directory -Path $directory | Out-Null
+
+        $first = New-PathAdditionPlan -Directory $directory -Scope User -CurrentPath ''
+        @($first.Plan.Added).Count | Should Be 1
+        $first.Plan.Added[0] | Should Be $directory
+
+        $second = New-PathAdditionPlan -Directory $directory -Scope User -CurrentPath $directory
+        @($second.Plan.Added).Count | Should Be 0
+        @($second.Plan.Entries).Count | Should Be 1
     }
 }
 
